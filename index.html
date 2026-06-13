@@ -1,0 +1,703 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Sailing Prototype</title>
+<style>
+  html, body {
+    margin: 0; padding: 0; height: 100%; overflow: hidden;
+    background: #0c2a3a; font-family: 'Segoe UI', Arial, sans-serif;
+    display: flex; align-items: center; justify-content: center;
+    touch-action: none;
+  }
+  #wrap { position: relative; }
+  canvas { display: block; background: #2a7fb0; touch-action: none; border-radius: 4px; }
+  #hud {
+    position: absolute; top: 12px; left: 0; width: 100%;
+    display: flex; justify-content: space-between; padding: 0 14px;
+    box-sizing: border-box; color: #fff; font-weight: bold;
+    font-size: 18px; text-shadow: 0 1px 3px rgba(0,0,0,0.5);
+    pointer-events: none;
+  }
+  #cargoBarBg {
+    position: absolute; top: 44px; left: 14px; right: 14px;
+    height: 14px; background: rgba(255,255,255,0.25); border-radius: 7px;
+    overflow: hidden; pointer-events: none;
+  }
+  #cargoBarFill {
+    height: 100%; width: 0%; background: #ffd24a;
+    transition: width 0.15s ease-out;
+  }
+  #overlay {
+    position: absolute; inset: 0; background: rgba(0,10,20,0.78);
+    display: none; flex-direction: column; align-items: center; justify-content: center;
+    color: #fff; text-align: center; padding: 20px; box-sizing: border-box;
+    border-radius: 4px; z-index: 5;
+  }
+  #overlay h1 { font-size: 26px; margin: 0 0 8px; }
+  #overlay p { font-size: 16px; margin: 4px 0; opacity: 0.9; }
+  #overlay button {
+    margin-top: 18px; padding: 10px 28px; font-size: 16px; font-weight: bold;
+    border: none; border-radius: 24px; background: #ffd24a; color: #1a3344;
+    cursor: pointer;
+  }
+  #startScreen {
+    position: absolute; inset: 0; border-radius: 4px; z-index: 10;
+    background: linear-gradient(#bfe9ff 0%, #bfe9ff 45%, #1f6f9e 45%, #1f6f9e 100%);
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+  }
+  #startScreen .startArt { width: 78%; max-width: 320px; }
+  #startScreen .startArt svg { width: 100%; display: block; }
+  #startScreen h1 {
+    color: #fff; text-shadow: 0 1px 3px rgba(0,0,0,0.35);
+    font-size: 24px; margin: 0 0 6px;
+  }
+  #startBtn {
+    margin-top: 30px; padding: 16px 60px; font-size: 22px; font-weight: bold;
+    letter-spacing: 2px; border: none; border-radius: 30px;
+    background: #4caf50; color: #fff; cursor: pointer;
+    box-shadow: 0 4px 10px rgba(0,0,0,0.25);
+  }
+  #tutorial {
+    position: absolute; left: 0; right: 0; bottom: 50px;
+    display: none; flex-direction: column; align-items: center;
+    pointer-events: none; z-index: 8;
+    opacity: 1; transition: opacity 0.4s ease-out;
+  }
+  #tutorial.hidden { opacity: 0; }
+  .tut-finger {
+    width: 44px; height: 44px; position: relative;
+    animation: tutSlide 2.2s ease-in-out infinite;
+  }
+  .tut-finger .ring {
+    width: 100%; height: 100%; border-radius: 50%;
+    background: rgba(255,255,255,0.3); border: 3px solid rgba(255,255,255,0.85);
+    box-sizing: border-box;
+  }
+  .tut-finger .tip {
+    position: absolute; left: 50%; top: 50%;
+    transform: translate(-50%, -50%); font-size: 26px; line-height: 1;
+  }
+  .tut-text {
+    margin-top: 12px; color: #fff; font-weight: bold; font-size: 14px;
+    text-shadow: 0 1px 3px rgba(0,0,0,0.5); text-align: center;
+  }
+  @keyframes tutSlide {
+    0%, 100% { transform: translateX(-75px); }
+    50% { transform: translateX(75px); }
+  }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <canvas id="game" width="400" height="700"></canvas>
+  <div id="hud">
+    <div id="score">Score: 0</div>
+    <div id="best">Best: 0</div>
+  </div>
+  <div id="cargoBarBg"><div id="cargoBarFill"></div></div>
+  <div id="tutorial">
+    <div class="tut-finger"><div class="ring"></div><div class="tip">👆</div></div>
+    <div class="tut-text">Touch &amp; slide left / right<br>to steer the boat</div>
+  </div>
+  <div id="overlay">
+    <h1 id="overlayTitle">Run Over</h1>
+    <p id="overlayMsg"></p>
+    <p id="overlayScore"></p>
+    <button id="restartBtn">Return to Port</button>
+  </div>
+  <div id="startScreen">
+    <div class="startArt">
+      <svg viewBox="0 0 300 220" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stop-color="#bfe9ff"/>
+            <stop offset="1" stop-color="#eaf7ff"/>
+          </linearGradient>
+          <linearGradient id="sea" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stop-color="#5fb8e8"/>
+            <stop offset="1" stop-color="#1f6f9e"/>
+          </linearGradient>
+          <linearGradient id="sailGrad" x1="0" y1="0" x2="1" y2="0">
+            <stop offset="0" stop-color="#ffffff"/>
+            <stop offset="1" stop-color="#dde5ea"/>
+          </linearGradient>
+        </defs>
+        <rect x="0" y="0" width="300" height="130" fill="url(#sky)"/>
+        <circle cx="232" cy="48" r="26" fill="#ffe9a8"/>
+        <rect x="0" y="130" width="300" height="90" fill="url(#sea)"/>
+        <path d="M0 152 Q 30 146 60 152 T 120 152 T 180 152 T 240 152 T 300 152" stroke="rgba(255,255,255,0.35)" stroke-width="3" fill="none"/>
+        <path d="M0 178 Q 30 172 60 178 T 120 178 T 180 178 T 240 178 T 300 178" stroke="rgba(255,255,255,0.22)" stroke-width="3" fill="none"/>
+
+        <!-- hull, 3/4 perspective with shaded sides for a 3D look -->
+        <polygon points="80,158 220,158 240,180 60,180" fill="#c98a52"/>
+        <polygon points="60,180 240,180 226,198 74,198" fill="#a8703f"/>
+        <polygon points="74,198 226,198 216,209 84,209" fill="#8a5a32"/>
+
+        <!-- deck -->
+        <ellipse cx="150" cy="156" rx="70" ry="8" fill="#e8c39a"/>
+
+        <!-- mast -->
+        <rect x="147" y="55" width="5" height="103" fill="#5e3a1f"/>
+
+        <!-- sail -->
+        <path d="M150 60 C 212 86, 212 138, 152 156 Z" fill="url(#sailGrad)" stroke="#cbb38a"/>
+
+        <!-- pennant -->
+        <path d="M152 60 L 176 67 L 152 74 Z" fill="#ff6b6b"/>
+      </svg>
+    </div>
+    <h1>Save the Ocean</h1>
+    <button id="startBtn">START</button>
+  </div>
+</div>
+
+<script>
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+const W = canvas.width, H = canvas.height;
+
+// ---------- Tunable constants ----------
+const SCROLL_SPEED = 1.35;       // px/frame world scroll
+const BOAT_W = 50, BOAT_L = 76;  // boat bounding size
+const BOAT_Y = 510;              // fixed screen y of boat center
+const NET_W = BOAT_W;            // narrow net, same width as boat
+const NET_H = 46;                // net depth behind boat
+const MAX_TILT = 0.5;            // max boat tilt/turn angle (radians)
+const TURN_LERP = 0.045;         // how quickly the boat's heading turns toward the finger (lower = more lag)
+const MOVE_SPEED = 7;            // max sideways speed (px/frame) when fully turned
+const STEER_SENSITIVITY = 0.008; // how much heading reacts per pixel of finger offset (lower = less twitchy)
+const STEER_DEADZONE = 12;       // ignore tiny offsets so the boat doesn't constantly micro-correct
+const CARGO_CAPACITY = 40;
+const RETURN_TURN_LERP = 0.022;  // how fast the boat reorients toward port (lower = smoother/slower/bigger turn)
+const RETURN_TURN_DONE = 0.06;   // how close to a full U-turn before the boat starts sailing off
+const RETURN_ARC_SPEED = 9;      // sideways sweep speed during the U-turn (bigger = wider arc)
+const RETURN_SPEED = 3;          // px/frame the boat moves toward the bottom while returning
+const SINK_DURATION = 70;        // frames for the sinking animation
+
+const TRASH_TYPES = [
+  { name: 'bottle', color: '#5dd0ff', r: 11, value: 10, cost: 1,  weight: 0.55 },
+  { name: 'bag',    color: '#cfd6da', r: 16, value: 25, cost: 2,  weight: 0.32 },
+  { name: 'debris', color: '#8a5a32', r: 22, value: 60, cost: 4,  weight: 0.13 }
+];
+
+// ---------- State ----------
+// gameState: 'start' | 'playing' | 'returning' | 'sinking' | 'ended'
+let gameState = 'start';
+let boatX = W / 2;
+let targetX = W / 2;
+let boatAngle = 0;
+let boatDrawY = BOAT_Y;
+let dragging = false;
+let score = 0;
+let best = 0;
+let cargo = 0;
+let items = []; // trash + rocks
+let spawnTimer = 0;
+let rockTimer = 0;
+let wakeOffset = 0;
+let sinkTimer = 0;
+let bubbles = [];
+
+const overlay = document.getElementById('overlay');
+const overlayTitle = document.getElementById('overlayTitle');
+const overlayMsg = document.getElementById('overlayMsg');
+const overlayScore = document.getElementById('overlayScore');
+const scoreEl = document.getElementById('score');
+const bestEl = document.getElementById('best');
+const cargoFill = document.getElementById('cargoBarFill');
+const startScreen = document.getElementById('startScreen');
+const tutorial = document.getElementById('tutorial');
+
+function hideTutorial() {
+  tutorial.classList.add('hidden');
+}
+
+// ---------- Input ----------
+function pointerToX(clientX) {
+  const rect = canvas.getBoundingClientRect();
+  return (clientX - rect.left) * (W / rect.width);
+}
+function onDown(x) {
+  if (gameState === 'playing') {
+    dragging = true; targetX = x;
+    hideTutorial();
+  }
+}
+function onMove(x) { if (dragging && gameState === 'playing') targetX = x; }
+function onUp() { dragging = false; }
+
+canvas.addEventListener('mousedown', e => onDown(pointerToX(e.clientX)));
+canvas.addEventListener('mousemove', e => onMove(pointerToX(e.clientX)));
+window.addEventListener('mouseup', onUp);
+
+canvas.addEventListener('touchstart', e => { e.preventDefault(); onDown(pointerToX(e.touches[0].clientX)); }, {passive:false});
+canvas.addEventListener('touchmove', e => { e.preventDefault(); onMove(pointerToX(e.touches[0].clientX)); }, {passive:false});
+canvas.addEventListener('touchend', e => { e.preventDefault(); onUp(); }, {passive:false});
+
+document.getElementById('startBtn').addEventListener('click', () => {
+  startScreen.style.display = 'none';
+  resetGame();
+  gameState = 'playing';
+  tutorial.classList.remove('hidden');
+  tutorial.style.display = 'flex';
+  setTimeout(hideTutorial, 5000);
+});
+
+document.getElementById('restartBtn').addEventListener('click', () => {
+  overlay.style.display = 'none';
+  startScreen.style.display = 'flex';
+  gameState = 'start';
+});
+
+// ---------- Helpers ----------
+function pickTrashType() {
+  const r = Math.random();
+  let acc = 0;
+  for (const t of TRASH_TYPES) {
+    acc += t.weight;
+    if (r <= acc) return t;
+  }
+  return TRASH_TYPES[0];
+}
+
+function spawnTrash() {
+  const t = pickTrashType();
+  items.push({
+    kind: 'trash', type: t,
+    x: t.r + Math.random() * (W - 2 * t.r),
+    y: -t.r - 10,
+    r: t.r,
+    collected: false
+  });
+}
+
+function spawnRock() {
+  const r = 24 + Math.random() * 14;
+  items.push({
+    kind: 'rock',
+    x: r + Math.random() * (W - 2 * r),
+    y: -r - 10,
+    r: r
+  });
+}
+
+function resetGame() {
+  boatX = W / 2; targetX = W / 2;
+  boatAngle = 0; boatDrawY = BOAT_Y;
+  score = 0; cargo = 0;
+  items = []; spawnTimer = 0; rockTimer = 60;
+  sinkTimer = 0; bubbles = [];
+  overlay.style.display = 'none';
+  updateHUD();
+}
+
+function updateHUD() {
+  scoreEl.textContent = 'Score: ' + score;
+  bestEl.textContent = 'Best: ' + best;
+  cargoFill.style.width = Math.min(100, (cargo / CARGO_CAPACITY) * 100) + '%';
+}
+
+function endRun(title, msg) {
+  gameState = 'ended';
+  best = Math.max(best, score);
+  overlayTitle.textContent = title;
+  overlayMsg.textContent = msg;
+  overlayScore.textContent = 'Score: ' + score;
+  overlay.style.display = 'flex';
+  updateHUD();
+}
+
+// ---------- Bubbles (sinking animation) ----------
+function spawnBubble() {
+  bubbles.push({
+    x: boatX + (Math.random() - 0.5) * BOAT_W,
+    y: BOAT_Y + (Math.random() - 0.5) * 20,
+    r: 3 + Math.random() * 4,
+    life: 1
+  });
+}
+function updateBubbles() {
+  for (const b of bubbles) {
+    b.y -= 1.2;
+    b.x += (Math.random() - 0.5) * 0.6;
+    b.life -= 1 / SINK_DURATION;
+  }
+  bubbles = bubbles.filter(b => b.life > 0);
+}
+function drawBubbles() {
+  for (const b of bubbles) {
+    ctx.beginPath();
+    ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2);
+    ctx.strokeStyle = `rgba(255,255,255,${Math.max(0, b.life)})`;
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+  }
+}
+
+// ---------- Update ----------
+function update() {
+  if (gameState === 'start' || gameState === 'ended') return;
+
+  if (gameState === 'returning') {
+    // keep the world animating while the boat heads back to port
+    wakeOffset = (wakeOffset + SCROLL_SPEED) % 40;
+    for (const it of items) it.y += SCROLL_SPEED;
+    items = items.filter(it => it.y - it.r < H + 60);
+
+    // smoothly turn the boat around to face back down the screen, sweeping
+    // out in a wide arc (sin(angle) peaks mid-turn, so the boat swings out
+    // and curves back rather than spinning in place)
+    boatAngle += (Math.PI - boatAngle) * RETURN_TURN_LERP;
+    boatX += Math.sin(boatAngle) * RETURN_ARC_SPEED;
+    boatX = Math.max(BOAT_W/2, Math.min(W - BOAT_W/2, boatX));
+
+    // once the U-turn is essentially complete, sail off the bottom
+    if (Math.abs(Math.PI - boatAngle) < RETURN_TURN_DONE) {
+      boatDrawY += RETURN_SPEED;
+    }
+
+    if (boatDrawY - BOAT_L > H) {
+      endRun('Cargo Full!', 'Docking at port to unload your haul.');
+    }
+    return;
+  }
+
+  if (gameState === 'sinking') {
+    wakeOffset = (wakeOffset + SCROLL_SPEED) % 40;
+    sinkTimer++;
+    if (sinkTimer % 8 === 1) spawnBubble();
+    updateBubbles();
+    if (sinkTimer >= SINK_DURATION) {
+      endRun('Crashed!', 'You hit a rock. The run ends here.');
+    }
+    return;
+  }
+
+  // --- gameState === 'playing' ---
+
+  // steering: the boat turns toward the finger/cursor (with lag), then
+  // gradually drifts sideways in the direction it's currently turned
+  let offset = targetX - boatX;
+  if (Math.abs(offset) < STEER_DEADZONE) offset = 0;
+  const desiredAngle = Math.max(-MAX_TILT, Math.min(MAX_TILT, offset * STEER_SENSITIVITY));
+  boatAngle += (desiredAngle - boatAngle) * TURN_LERP;
+
+  boatX += Math.sin(boatAngle) * MOVE_SPEED;
+  boatX = Math.max(BOAT_W/2, Math.min(W - BOAT_W/2, boatX));
+
+  // scroll world
+  wakeOffset = (wakeOffset + SCROLL_SPEED) % 40;
+  for (const it of items) it.y += SCROLL_SPEED;
+  items = items.filter(it => it.y - it.r < H + 40);
+
+  // spawn
+  spawnTimer--;
+  if (spawnTimer <= 0) {
+    spawnTrash();
+    spawnTimer = 22 + Math.random() * 26;
+  }
+  rockTimer--;
+  if (rockTimer <= 0) {
+    spawnRock();
+    rockTimer = 130 + Math.random() * 110;
+  }
+
+  // boat bounding box (front of boat, for rock collision)
+  const boatTop = BOAT_Y - BOAT_L/2;
+  const boatBottom = BOAT_Y + BOAT_L/2 - NET_H; // exclude net area from hull
+  const boatLeft = boatX - BOAT_W/2;
+  const boatRight = boatX + BOAT_W/2;
+
+  // net box (behind/below boat)
+  const netTop = boatBottom;
+  const netBottom = boatBottom + NET_H;
+  const netLeft = boatX - NET_W/2;
+  const netRight = boatX + NET_W/2;
+
+  for (const it of items) {
+    if (it.kind === 'rock') {
+      // circle vs boat hull rect overlap
+      const closestX = Math.max(boatLeft, Math.min(it.x, boatRight));
+      const closestY = Math.max(boatTop, Math.min(it.y, boatBottom));
+      const dx = it.x - closestX, dy = it.y - closestY;
+      if (dx*dx + dy*dy < it.r*it.r) {
+        gameState = 'sinking';
+        sinkTimer = 0;
+        bubbles = [];
+        return;
+      }
+    } else if (it.kind === 'trash' && !it.collected) {
+      // circle vs net rect overlap
+      const closestX = Math.max(netLeft, Math.min(it.x, netRight));
+      const closestY = Math.max(netTop, Math.min(it.y, netBottom));
+      const dx = it.x - closestX, dy = it.y - closestY;
+      if (dx*dx + dy*dy < it.r*it.r) {
+        it.collected = true;
+        score += it.type.value;
+        cargo += it.type.cost;
+        if (cargo >= CARGO_CAPACITY) {
+          cargo = CARGO_CAPACITY;
+          items = items.filter(x => x !== it);
+          gameState = 'returning';
+          return;
+        }
+      }
+    }
+  }
+  items = items.filter(it => !it.collected);
+
+  updateHUD();
+}
+
+// ---------- Draw ----------
+function drawWater() {
+  ctx.fillStyle = '#2a7fb0';
+  ctx.fillRect(0, 0, W, H);
+  ctx.strokeStyle = 'rgba(255,255,255,0.12)';
+  ctx.lineWidth = 2;
+  for (let y = -40; y < H + 40; y += 40) {
+    const yy = y + wakeOffset;
+    ctx.beginPath();
+    for (let x = 0; x <= W; x += 20) {
+      const off = Math.sin((x + yy) * 0.05) * 4;
+      if (x === 0) ctx.moveTo(x, yy + off);
+      else ctx.lineTo(x, yy + off);
+    }
+    ctx.stroke();
+  }
+}
+
+function drawTrash(it) {
+  const t = it.type;
+  ctx.save();
+  ctx.translate(it.x, it.y);
+  if (t.name === 'bottle') {
+    // plastic bottle: body, shoulder/neck taper, cap, label band
+    const w = it.r * 0.9, h = it.r * 2;
+    ctx.fillStyle = 'rgba(140, 220, 255, 0.5)';
+    ctx.strokeStyle = 'rgba(255,255,255,0.7)';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(-w*0.5, -h*0.15);
+    ctx.lineTo(-w*0.5, h*0.45);
+    ctx.quadraticCurveTo(-w*0.5, h*0.5, -w*0.35, h*0.5);
+    ctx.lineTo(w*0.35, h*0.5);
+    ctx.quadraticCurveTo(w*0.5, h*0.5, w*0.5, h*0.45);
+    ctx.lineTo(w*0.5, -h*0.15);
+    ctx.quadraticCurveTo(w*0.5, -h*0.25, w*0.25, -h*0.3);
+    ctx.lineTo(w*0.25, -h*0.45);
+    ctx.lineTo(-w*0.25, -h*0.45);
+    ctx.lineTo(-w*0.25, -h*0.3);
+    ctx.quadraticCurveTo(-w*0.5, -h*0.25, -w*0.5, -h*0.15);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    // cap
+    ctx.fillStyle = '#3aa6e0';
+    ctx.fillRect(-w*0.2, -h*0.55, w*0.4, h*0.12);
+    // label band
+    ctx.fillStyle = 'rgba(255,255,255,0.55)';
+    ctx.fillRect(-w*0.5, -h*0.02, w, h*0.22);
+  } else if (t.name === 'bag') {
+    // crumpled plastic bag with handle loops
+    ctx.fillStyle = 'rgba(225,228,232,0.6)';
+    ctx.strokeStyle = 'rgba(255,255,255,0.7)';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(-it.r, -it.r*0.2);
+    ctx.quadraticCurveTo(-it.r*1.1, it.r*0.6, -it.r*0.3, it.r*0.9);
+    ctx.quadraticCurveTo(it.r*0.2, it.r*1.1, it.r*0.9, it.r*0.5);
+    ctx.quadraticCurveTo(it.r*1.2, 0, it.r*0.6, -it.r*0.4);
+    ctx.quadraticCurveTo(it.r*0.1, -it.r*0.7, -it.r, -it.r*0.2);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    // handle loops
+    ctx.beginPath();
+    ctx.ellipse(-it.r*0.3, -it.r*0.55, it.r*0.18, it.r*0.28, 0, 0, Math.PI*2);
+    ctx.ellipse(it.r*0.25, -it.r*0.6, it.r*0.18, it.r*0.28, 0, 0, Math.PI*2);
+    ctx.stroke();
+    // wrinkle lines
+    ctx.beginPath();
+    ctx.moveTo(-it.r*0.6, it.r*0.1); ctx.lineTo(it.r*0.3, it.r*0.3);
+    ctx.moveTo(-it.r*0.2, it.r*0.6); ctx.lineTo(it.r*0.5, 0);
+    ctx.stroke();
+  } else {
+    // old tire
+    ctx.fillStyle = '#2b2b2b';
+    ctx.beginPath();
+    ctx.arc(0, 0, it.r, 0, Math.PI*2);
+    ctx.fill();
+    ctx.fillStyle = '#2a7fb0';
+    ctx.beginPath();
+    ctx.arc(0, 0, it.r*0.45, 0, Math.PI*2);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(255,255,255,0.15)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(0, 0, it.r*0.75, 0, Math.PI*2);
+    ctx.stroke();
+    // tread marks
+    ctx.strokeStyle = 'rgba(0,0,0,0.4)';
+    ctx.lineWidth = 2;
+    for (let a = 0; a < Math.PI*2; a += Math.PI/4) {
+      ctx.beginPath();
+      ctx.moveTo(Math.cos(a)*it.r*0.45, Math.sin(a)*it.r*0.45);
+      ctx.lineTo(Math.cos(a)*it.r, Math.sin(a)*it.r);
+      ctx.stroke();
+    }
+  }
+  ctx.restore();
+}
+
+function drawRock(it) {
+  ctx.save();
+  ctx.translate(it.x, it.y);
+  ctx.fillStyle = '#6b6f73';
+  ctx.beginPath();
+  ctx.arc(0, 0, it.r, 0, Math.PI*2);
+  ctx.fill();
+  ctx.fillStyle = '#54585c';
+  ctx.beginPath();
+  ctx.arc(-it.r*0.3, -it.r*0.3, it.r*0.5, 0, Math.PI*2);
+  ctx.fill();
+  ctx.restore();
+}
+
+function drawBoat() {
+  if (gameState === 'sinking') {
+    const t = Math.min(1, sinkTimer / SINK_DURATION);
+    ctx.save();
+    ctx.globalAlpha = 1 - t;
+    ctx.translate(boatX, BOAT_Y + t * 50);
+    ctx.rotate(boatAngle + t * 0.9);
+    ctx.scale(1 - t * 0.7, 1 - t * 0.7);
+    drawBoatShape();
+    ctx.restore();
+    drawBubbles();
+    return;
+  }
+
+  const drawY = (gameState === 'returning') ? boatDrawY : BOAT_Y;
+  ctx.save();
+  ctx.translate(boatX, drawY);
+  ctx.rotate(boatAngle);
+  drawBoatShape();
+  ctx.restore();
+}
+
+function drawBoatShape() {
+  // local coordinates relative to boat center, rotated by boatAngle
+  const top = -BOAT_L/2;
+  const bottom = BOAT_L/2 - NET_H;
+  const left = -BOAT_W/2;
+  const right = BOAT_W/2;
+
+  // net (drawn first, behind hull)
+  ctx.fillStyle = 'rgba(255,255,255,0.18)';
+  ctx.strokeStyle = 'rgba(255,255,255,0.6)';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.rect(left, bottom, NET_W, NET_H);
+  ctx.fill();
+  ctx.stroke();
+
+  // cargo fill: trash pile rising from the bottom of the net as it fills up
+  const cargoFraction = Math.max(0, Math.min(1, cargo / CARGO_CAPACITY));
+  if (cargoFraction > 0) {
+    const fillH = NET_H * cargoFraction;
+    const pileColor = cargoFraction >= 1 ? '#ff8a4a' : '#caa15a';
+    ctx.fillStyle = pileColor;
+    ctx.fillRect(left + 2, bottom + NET_H - fillH, NET_W - 4, fillH);
+    // little lumps on top of the pile for texture
+    ctx.fillStyle = 'rgba(0,0,0,0.12)';
+    for (let i = 0; i < 5; i++) {
+      const lx = left + 4 + i * (NET_W - 8) / 4;
+      ctx.beginPath();
+      ctx.arc(lx, bottom + NET_H - fillH, 4, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  // net mesh lines (drawn over the pile so the net reads as in front)
+  ctx.strokeStyle = 'rgba(255,255,255,0.35)';
+  for (let i = 1; i < 4; i++) {
+    const y = bottom + (NET_H/4)*i;
+    ctx.beginPath(); ctx.moveTo(left, y); ctx.lineTo(right, y); ctx.stroke();
+  }
+
+  // hull (small sailboat shape)
+  ctx.fillStyle = '#a8703f';
+  ctx.beginPath();
+  ctx.moveTo(0, top);              // bow point
+  ctx.lineTo(right, bottom - 6);
+  ctx.quadraticCurveTo(right, bottom, right - 6, bottom);
+  ctx.lineTo(left + 6, bottom);
+  ctx.quadraticCurveTo(left, bottom, left, bottom - 6);
+  ctx.closePath();
+  ctx.fill();
+  ctx.strokeStyle = '#5e3a1f';
+  ctx.lineWidth = 2;
+  ctx.stroke();
+
+  // deck centerline
+  ctx.strokeStyle = '#c89766';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.moveTo(0, top + 6); ctx.lineTo(0, bottom - 4);
+  ctx.stroke();
+
+  // mast
+  const mastBottom = (top + bottom) / 2 + 8;
+  const mastTop = top - 34;
+  ctx.strokeStyle = '#5e3a1f';
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(0, mastBottom);
+  ctx.lineTo(0, mastTop);
+  ctx.stroke();
+
+  // sail (billows toward the right)
+  ctx.fillStyle = '#fff6e0';
+  ctx.beginPath();
+  ctx.moveTo(0, mastTop + 3);
+  ctx.quadraticCurveTo(24, (mastTop + mastBottom) / 2, 3, mastBottom - 3);
+  ctx.closePath();
+  ctx.fill();
+  ctx.strokeStyle = '#cbb38a';
+  ctx.lineWidth = 1;
+  ctx.stroke();
+
+  // pennant flag
+  ctx.fillStyle = '#ff6b6b';
+  ctx.beginPath();
+  ctx.moveTo(0, mastTop);
+  ctx.lineTo(12, mastTop + 5);
+  ctx.lineTo(0, mastTop + 10);
+  ctx.closePath();
+  ctx.fill();
+}
+
+function draw() {
+  drawWater();
+  for (const it of items) {
+    if (it.kind === 'rock') drawRock(it);
+    else drawTrash(it);
+  }
+  drawBoat();
+}
+
+// ---------- Loop ----------
+function loop() {
+  update();
+  draw();
+  requestAnimationFrame(loop);
+}
+
+resetGame();
+loop();
+</script>
+</body>
+</html>
